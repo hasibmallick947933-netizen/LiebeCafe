@@ -376,15 +376,6 @@ export default function HeroSequence() {
           }
         }
 
-        // Update mobile progress bar & % via DOM refs directly (0 React re-renders!)
-        const pct = Math.round(currentMobileProg.current * 100);
-        if (mobileBarRef.current) {
-          mobileBarRef.current.style.width = `${pct}%`;
-        }
-        if (mobilePctRef.current) {
-          mobilePctRef.current.textContent = `${pct}%`;
-        }
-
         // Only update React state when crossing between Scene 1 (0..35), Scene 2 (36..71), Scene 3 (72..107)
         const activeScene = frameIdx < 36 ? 0 : frameIdx < 72 ? 1 : 2;
         setMobileSceneIdx((prev) => (prev !== activeScene ? activeScene : prev));
@@ -578,66 +569,40 @@ export default function HeroSequence() {
               </h1>
             </div>
 
-            {/* BOTTOM: Compact card + slim progress bar */}
-            <div className="space-y-1.5">
-              <div className="px-3.5 py-2.5 rounded-2xl bg-[#F5EFE6]/88 border border-[#1A1A1A]/10 shadow-sm space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[15px] font-display font-bold text-[#1A1A1A] leading-tight">
-                    {activeMobileScene.title}
-                  </h2>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {VIDEO_SCENES.map((sc, sIdx) => (
-                      <button
-                        key={sc.id}
-                        onClick={() => scrollToMobileScene(sIdx)}
-                        className={`w-5 h-5 rounded-full text-[9px] font-mono flex items-center justify-center transition-colors ${
-                          mobileSceneIdx === sIdx
-                            ? "bg-[#1A1A1A] text-[#F5EFE6] font-bold"
-                            : "bg-[#1A1A1A]/10 text-[#5C554E]"
-                        }`}
-                      >
-                        {sc.step}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2.5">
-                  <p className="text-[11px] font-body text-[#3D2B1F]/85 line-clamp-1 flex-1 min-w-0">
-                    {activeMobileScene.description}
-                  </p>
-                  <Link
-                    href={activeMobileScene.ctaHref}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] shrink-0 whitespace-nowrap"
-                  >
-                    <span>{activeMobileScene.ctaLabel}</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
+            {/* BOTTOM: Compact card only (progress/scroll bar removed so video has maximum vertical space) */}
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[#F5EFE6]/88 border border-[#1A1A1A]/10 shadow-sm space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-display font-bold text-[#1A1A1A] leading-tight">
+                  {activeMobileScene.title}
+                </h2>
+                <div className="flex items-center gap-1 shrink-0">
+                  {VIDEO_SCENES.map((sc, sIdx) => (
+                    <button
+                      key={sc.id}
+                      onClick={() => scrollToMobileScene(sIdx)}
+                      className={`w-5 h-5 rounded-full text-[9px] font-mono flex items-center justify-center transition-colors ${
+                        mobileSceneIdx === sIdx
+                          ? "bg-[#1A1A1A] text-[#F5EFE6] font-bold"
+                          : "bg-[#1A1A1A]/10 text-[#5C554E]"
+                      }`}
+                    >
+                      {sc.step}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[9px] font-mono text-[#3D2B1F]">
-                <div className="flex items-center gap-2">
-                  <span ref={mobilePctRef} className="font-semibold w-7">
-                    0%
-                  </span>
-                  <div className="w-24 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
-                    <div
-                      ref={mobileBarRef}
-                      className="h-full bg-[#1A1A1A]"
-                      style={{ width: "0%" }}
-                    />
-                  </div>
-                  <span className="text-[#5C554E]">Scroll</span>
-                </div>
-
-                <button
-                  onClick={() => scrollToSection(3)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F5EFE6]/85 border border-[#1A1A1A]/10 text-[#1A1A1A]"
+              <div className="flex items-center justify-between gap-2.5">
+                <p className="text-[11px] font-body text-[#3D2B1F]/85 line-clamp-1 flex-1 min-w-0">
+                  {activeMobileScene.description}
+                </p>
+                <Link
+                  href={activeMobileScene.ctaHref}
+                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] shrink-0 whitespace-nowrap"
                 >
-                  <span>Store Tour</span>
-                  <ArrowDown className="w-2.5 h-2.5" />
-                </button>
+                  <span>{activeMobileScene.ctaLabel}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
               </div>
             </div>
           </div>
