@@ -569,8 +569,8 @@ export default function HeroSequence() {
               </h1>
             </div>
 
-            {/* BOTTOM: Compact card only (progress/scroll bar removed so video has maximum vertical space) */}
-            <div className="px-3.5 py-2.5 rounded-2xl bg-[#F5EFE6]/88 border border-[#1A1A1A]/10 shadow-sm space-y-1.5">
+            {/* BOTTOM: Transparent floating copy so full video shows unobstructed */}
+            <div className="px-1 py-1 bg-transparent space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-display font-bold text-[#1A1A1A] leading-tight">
                   {activeMobileScene.title}
