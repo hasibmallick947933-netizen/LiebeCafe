@@ -17,25 +17,25 @@ export default function Navbar() {
   ];
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 px-6 sm:px-10 lg:px-14 py-5 pointer-events-none">
+    <header className="fixed top-0 left-0 right-0 z-50 px-4 sm:px-8 lg:px-14 py-3.5 sm:py-5 pointer-events-none">
       <nav className="flex items-center justify-between max-w-[1600px] mx-auto pointer-events-auto">
         {/* Minimal Liebe Cafe Logo */}
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="w-9 h-9 rounded-full bg-[#1A1A1A] text-[#F0EBE3] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
-            <Coffee className="w-4 h-4" />
+        <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1A1A1A] text-[#F0EBE3] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+            <Coffee className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </div>
           <div className="flex flex-col leading-none">
-            <span className="text-[19px] font-display font-bold italic tracking-tight text-[#1A1A1A]">
+            <span className="text-[17px] sm:text-[19px] font-display font-bold italic tracking-tight text-[#1A1A1A]">
               Liebe
             </span>
-            <span className="text-[15px] font-display font-bold italic tracking-tight text-[#3D2B1F] -mt-1">
+            <span className="text-[13px] sm:text-[15px] font-display font-bold italic tracking-tight text-[#3D2B1F] -mt-1">
               Cafe
             </span>
           </div>
         </Link>
 
         {/* Center Minimal Links */}
-        <div className="hidden md:flex items-center gap-8 px-6 py-2 rounded-full bg-[#F5EFE6]/70 backdrop-blur-md border border-[#1A1A1A]/10 shadow-sm">
+        <div className="hidden md:flex items-center gap-8 px-6 py-2 rounded-full bg-[#F5EFE6]/75 backdrop-blur-md border border-[#1A1A1A]/10 shadow-sm">
           {links.map((link) => {
             const active = pathname === link.href;
             return (
@@ -54,23 +54,22 @@ export default function Navbar() {
           })}
         </div>
 
-        {/* Right Primary Button */}
-        <div className="flex items-center gap-3">
+        {/* Right Primary Button + Mobile Hamburger */}
+        <div className="flex items-center gap-2 sm:gap-3">
           <Link
             href="/reserve"
-            className="hidden sm:inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-[12px] font-body font-semibold tracking-wide text-[#F5EFE6] bg-[#1A1A1A] hover:bg-[#3D2B1F] shadow-sm transition-all"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-full text-[11px] sm:text-[12px] font-body font-semibold tracking-wide text-[#F5EFE6] bg-[#1A1A1A] hover:bg-[#3D2B1F] shadow-sm transition-all"
           >
             <span>Book Table</span>
-            <span className="text-[#D4B882] font-mono text-[11px]">₹100</span>
+            <span className="text-[#D4B882] font-mono text-[10px] sm:text-[11px]">₹100</span>
           </Link>
 
-          {/* Mobile Hamburger */}
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle Menu"
-            className="md:hidden p-2 rounded-full bg-[#F5EFE6]/80 backdrop-blur-md border border-[#1A1A1A]/15 text-[#1A1A1A]"
+            className="md:hidden p-2 rounded-full bg-[#F5EFE6]/85 backdrop-blur-md border border-[#1A1A1A]/15 text-[#1A1A1A]"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
         </div>
       </nav>

@@ -74,7 +74,7 @@ function ReserveContent() {
   const inputClass = "w-full px-4 py-3 rounded-xl bg-cream-dark/60 border border-espresso/10 text-[13px] font-body text-espresso placeholder-espresso-soft focus:outline-none focus:border-espresso/30";
 
   return (
-    <div className="pt-28 pb-20 max-w-3xl mx-auto px-6 sm:px-10">
+    <div className="pt-24 sm:pt-28 pb-16 sm:pb-20 max-w-3xl mx-auto px-4 sm:px-10">
       {/* Step Indicator */}
       <div className="flex items-center justify-center gap-3 mb-10 text-[11px] font-mono">
         {["Slot & Details", "₹100 Payment", "Confirmed"].map((label, i) => {
@@ -107,7 +107,7 @@ function ReserveContent() {
             </p>
           </div>
 
-          <form onSubmit={handleProceed} className="p-6 sm:p-8 rounded-2xl bg-cream-light border border-espresso/8 space-y-7">
+          <form onSubmit={handleProceed} className="p-4 sm:p-8 rounded-2xl bg-cream-light border border-espresso/8 space-y-6 sm:space-y-7">
             {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[12px] font-body">{error}</div>}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -132,7 +132,7 @@ function ReserveContent() {
               <label className="text-[11px] font-mono uppercase tracking-wider text-espresso-muted flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-gold" />Time Slot (90 min)
               </label>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                 {TIME_SLOTS.map(slot => (
                   <button key={slot} type="button" onClick={() => setTimeSlot(slot)}
                     className={`p-3 rounded-xl text-[12px] font-body font-medium text-center transition-all ${

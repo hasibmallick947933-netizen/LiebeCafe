@@ -37,10 +37,6 @@ interface StoreSlide {
   image: string;
 }
 
-// Sequence order:
-// 1 -> seq1 (landing1.mp4: Beans & Grind)
-// 2 -> seq2 (landing3.mp4: Hand Pour-Over)
-// 3 -> seq3 (landing2.mp4: Coffee & Milk Swirl)
 const VIDEO_SCENES: VideoScene[] = [
   {
     id: 1,
@@ -95,7 +91,6 @@ const VIDEO_SCENES: VideoScene[] = [
   },
 ];
 
-// All 5 uploaded store photographs as scroll-driven horizontal slides
 const STORE_SLIDES: StoreSlide[] = [
   {
     step: "01",
@@ -148,24 +143,43 @@ function padFrame(n: number) {
   return String(n).padStart(3, "0");
 }
 
-function drawCover(
+// Responsive frame renderer:
+// - Landscape / Desktop (cw >= ch): full-bleed object-cover across entire viewport
+// - Portrait / Mobile (cw < ch): fills background with exact warm cream hex and fits the entire subject cleanly in center without clipping edges
+function drawResponsiveFrame(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   cw: number,
-  ch: number
+  ch: number,
+  bgColor: string
 ) {
   const iw = img.naturalWidth || 1280;
   const ih = img.naturalHeight || 720;
-  const scale = Math.max(cw / iw, ch / ih);
-  const nw = iw * scale;
-  const nh = ih * scale;
-  const x = (cw - nw) / 2;
-  const y = (ch - nh) / 2;
-  ctx.drawImage(img, x, y, nw, nh);
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, cw, ch);
+
+  if (cw >= ch * 1.05) {
+    // Desktop / Landscape cover
+    const scale = Math.max(cw / iw, ch / ih);
+    const nw = iw * scale;
+    const nh = ih * scale;
+    const x = (cw - nw) / 2;
+    const y = (ch - nh) / 2;
+    ctx.drawImage(img, x, y, nw, nh);
+  } else {
+    // Mobile / Tablet portrait: show full subject width centered nicely in middle viewport band
+    const scale = (cw * 1.08) / iw;
+    const nw = iw * scale;
+    const nh = ih * scale;
+    const x = (cw - nw) / 2;
+    const y = ch * 0.43 - nh / 2;
+    ctx.drawImage(img, x, y, nw, nh);
+  }
 }
 
 export default function HeroSequence() {
-  const [activeNavIdx, setActiveNavIdx] = useState(0); // 0, 1, 2 = videos, 3 = store walkthrough
+  const [activeNavIdx, setActiveNavIdx] = useState(0);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [sceneProgressUI, setSceneProgressUI] = useState<number[]>([0, 0, 0]);
   const [walkProgressUI, setWalkProgressUI] = useState(0);
@@ -175,18 +189,15 @@ export default function HeroSequence() {
   const walkthroughTrackRef = useRef<HTMLDivElement | null>(null);
   const slideTrackRef = useRef<HTMLDivElement | null>(null);
 
-  // Preloaded images per scene: framesRef.current[sceneIdx][frameIdx]
   const framesRef = useRef<HTMLImageElement[][]>([[], [], []]);
-  // Target & lerped normalized progress per scene [0..1]
   const targetSceneProg = useRef<number[]>([0, 0, 0]);
   const currentSceneProg = useRef<number[]>([0, 0, 0]);
   const lastDrawnFrame = useRef<number[]>([-1, -1, -1]);
 
-  // Target & lerped walkthrough horizontal progress [0..1]
   const targetWalkProg = useRef(0);
   const currentWalkProg = useRef(0);
 
-  // Preload all frames cleanly (Scene 1 prioritized immediately)
+  // Preload frame sequences
   useEffect(() => {
     let cancelled = false;
 
@@ -200,13 +211,18 @@ export default function HeroSequence() {
         img.src = `${scene.folder}/frame_${padFrame(i)}.jpg`;
         img.onload = () => {
           if (cancelled) return;
-          // Draw first frame immediately once loaded
           if (i === 1 && lastDrawnFrame.current[sceneIdx] <= 0) {
             const canvas = canvasRefs.current[sceneIdx];
             if (canvas) {
               const ctx = canvas.getContext("2d");
               if (ctx) {
-                drawCover(ctx, img, canvas.width, canvas.height);
+                drawResponsiveFrame(
+                  ctx,
+                  img,
+                  canvas.width,
+                  canvas.height,
+                  scene.bgColor
+                );
                 lastDrawnFrame.current[sceneIdx] = 0;
               }
             }
@@ -216,7 +232,6 @@ export default function HeroSequence() {
       }
     };
 
-    // Load Scene 1 immediately, then Scenes 2 & 3 right after
     preloadScene(0);
     const t = setTimeout(() => {
       if (!cancelled) {
@@ -231,7 +246,7 @@ export default function HeroSequence() {
     };
   }, []);
 
-  // Size canvases cleanly for Retina / DPR
+  // Size canvases responsively for Retina / mobile DPR
   useEffect(() => {
     const updateCanvasSizes = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -240,6 +255,7 @@ export default function HeroSequence() {
 
       canvasRefs.current.forEach((canvas, idx) => {
         if (!canvas) return;
+        const scene = VIDEO_SCENES[idx];
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
@@ -247,7 +263,7 @@ export default function HeroSequence() {
           const img = framesRef.current[idx]?.[drawn];
           if (img && img.complete && img.naturalWidth > 0) {
             const ctx = canvas.getContext("2d");
-            if (ctx) drawCover(ctx, img, w, h);
+            if (ctx) drawResponsiveFrame(ctx, img, w, h, scene.bgColor);
           }
         }
       });
@@ -255,10 +271,14 @@ export default function HeroSequence() {
 
     updateCanvasSizes();
     window.addEventListener("resize", updateCanvasSizes);
-    return () => window.removeEventListener("resize", updateCanvasSizes);
+    window.addEventListener("orientationchange", updateCanvasSizes);
+    return () => {
+      window.removeEventListener("resize", updateCanvasSizes);
+      window.removeEventListener("orientationchange", updateCanvasSizes);
+    };
   }, []);
 
-  // Compute scroll targets & run 60fps lerped animation loop
+  // 60fps scroll-driven animation loop
   useEffect(() => {
     let rafId = 0;
     let uiTick = 0;
@@ -273,8 +293,7 @@ export default function HeroSequence() {
         const rect = track.getBoundingClientRect();
         const scrollable = Math.max(1, rect.height - vh);
         const raw = -rect.top / scrollable;
-        const clamped = Math.max(0, Math.min(1, raw));
-        targetSceneProg.current[idx] = clamped;
+        targetSceneProg.current[idx] = Math.max(0, Math.min(1, raw));
 
         if (rect.top <= vh * 0.45 && rect.bottom >= vh * 0.45) {
           currentActive = idx;
@@ -299,7 +318,6 @@ export default function HeroSequence() {
     const tick = () => {
       computeScrollTargets();
 
-      // Lerp & draw video scene frames smoothly
       VIDEO_SCENES.forEach((scene, idx) => {
         const diff =
           targetSceneProg.current[idx] - currentSceneProg.current[idx];
@@ -323,14 +341,19 @@ export default function HeroSequence() {
           if (img && img.complete && img.naturalWidth > 0 && canvas) {
             const ctx = canvas.getContext("2d");
             if (ctx) {
-              drawCover(ctx, img, canvas.width, canvas.height);
+              drawResponsiveFrame(
+                ctx,
+                img,
+                canvas.width,
+                canvas.height,
+                scene.bgColor
+              );
               lastDrawnFrame.current[idx] = frameIdx;
             }
           }
         }
       });
 
-      // Lerp horizontal slide walkthrough track directly in DOM for 60fps smoothness
       const walkDiff = targetWalkProg.current - currentWalkProg.current;
       if (Math.abs(walkDiff) > 0.0003) {
         currentWalkProg.current += walkDiff * 0.14;
@@ -345,7 +368,6 @@ export default function HeroSequence() {
         trackEl.style.transform = `translate3d(-${shiftPx}px, 0, 0)`;
       }
 
-      // Throttle subtle progress-bar UI updates slightly so React doesn't over-render
       uiTick++;
       if (uiTick % 3 === 0) {
         setSceneProgressUI([...currentSceneProg.current]);
@@ -370,8 +392,7 @@ export default function HeroSequence() {
         ? sceneTrackRefs.current[idx]
         : walkthroughTrackRef.current;
     if (targetEl) {
-      const top =
-        targetEl.getBoundingClientRect().top + window.scrollY;
+      const top = targetEl.getBoundingClientRect().top + window.scrollY;
       window.scrollTo({ top, behavior: "smooth" });
     }
   }, []);
@@ -403,10 +424,10 @@ export default function HeroSequence() {
               sceneTrackRefs.current[idx] = el;
             }}
             style={{ backgroundColor: scene.bgColor }}
-            className="relative h-[220vh] w-full"
+            className="relative h-[180vh] lg:h-[220vh] w-full"
           >
-            {/* Sticky Full-Screen Canvas Stage */}
-            <section className="sticky top-0 h-screen w-full overflow-hidden flex items-center">
+            {/* Sticky Full-Screen Canvas Stage (uses 100dvh for mobile browser bars) */}
+            <section className="sticky top-0 h-[100dvh] w-full overflow-hidden flex items-center">
               <canvas
                 ref={(el) => {
                   canvasRefs.current[idx] = el;
@@ -414,37 +435,43 @@ export default function HeroSequence() {
                 className="absolute inset-0 w-full h-full block"
               />
 
-              {/* Subtle edge legibility washes */}
-              <div className="absolute inset-0 bg-gradient-to-r from-[#EFE5D1]/70 via-transparent to-[#EFE5D1]/65 lg:from-[#EFE5D1]/25 lg:via-transparent lg:to-[#EFE5D1]/25 pointer-events-none" />
-              <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#EFE5D1]/45 to-transparent pointer-events-none" />
-              <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#EFE5D1]/50 to-transparent pointer-events-none" />
+              {/* Soft Cream Blending Overlays (feathers portrait image edges & boosts text contrast) */}
+              <div
+                style={{
+                  background: `linear-gradient(to bottom, ${scene.bgColor}D9 0%, transparent 24%, transparent 66%, ${scene.bgColor}E6 100%)`,
+                }}
+                className="absolute inset-0 lg:hidden pointer-events-none"
+              />
+              <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#EFE5D1]/25 via-transparent to-[#EFE5D1]/25 pointer-events-none" />
 
               {/* Overlaid Minimal Typography & Buttons */}
-              <div className="relative z-10 w-full max-w-[1600px] mx-auto px-6 sm:px-10 lg:px-14 h-full pt-24 pb-10 flex flex-col justify-between">
+              <div className="relative z-10 w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-14 h-full pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 lg:pb-10 flex flex-col justify-between">
+                {/* Main Responsive Content Container */}
                 <div
-                  className={`my-auto grid grid-cols-12 gap-6 items-center ${
-                    scene.layout === "latte" ? "lg:items-end lg:pb-8" : ""
+                  className={`flex-1 flex flex-col justify-between lg:grid lg:grid-cols-12 lg:gap-6 lg:my-auto ${
+                    scene.layout === "latte" ? "lg:items-end lg:pb-8" : "lg:items-center"
                   }`}
                 >
-                  {/* LEFT COLUMN: Giant Headline */}
+                  {/* TOP (Mobile) / LEFT (Desktop): Giant Editorial Headline */}
                   <div
                     style={{
-                      transform: `translate3d(0, ${Math.round((0.5 - prog) * -28)}px, 0)`,
+                      transform: `translate3d(0, ${Math.round((0.5 - prog) * -20)}px, 0)`,
                     }}
-                    className="col-span-12 lg:col-span-5 flex flex-col justify-center transition-opacity duration-500"
+                    className="lg:col-span-5 flex flex-col justify-start lg:justify-center pt-2 sm:pt-4 lg:pt-0"
                   >
-                    <div className="space-y-0">
+                    <div className="flex flex-wrap lg:flex-col gap-x-2.5 lg:gap-x-0">
                       {scene.headline.map((word, wIdx) => (
                         <h1
                           key={word + wIdx}
-                          className="font-display font-black text-[clamp(3.1rem,6.8vw,6.8rem)] leading-[0.88] tracking-tight text-[#1A1A1A] select-none drop-shadow-[0_1px_1px_rgba(240,235,227,0.85)]"
+                          className="font-display font-black text-[clamp(2rem,8.8vw,3.4rem)] sm:text-[clamp(2.8rem,7vw,4.5rem)] lg:text-[clamp(3.1rem,6.5vw,6.8rem)] leading-[0.92] lg:leading-[0.88] tracking-tight text-[#1A1A1A] select-none drop-shadow-[0_1px_1px_rgba(240,235,227,0.85)]"
                         >
                           {word}
                         </h1>
                       ))}
                     </div>
 
-                    <div className="mt-8 sm:mt-10 flex items-center gap-5">
+                    {/* Desktop quick action links */}
+                    <div className="hidden lg:flex mt-8 xl:mt-10 items-center gap-5">
                       <Link
                         href={scene.secondaryHref}
                         className="inline-flex items-center gap-2 text-[13px] font-body font-medium text-[#3D2B1F] hover:text-[#1A1A1A] underline underline-offset-4 decoration-[#3D2B1F]/40 hover:decoration-[#1A1A1A] transition-all group"
@@ -463,53 +490,63 @@ export default function HeroSequence() {
                     </div>
                   </div>
 
-                  <div className="hidden lg:block lg:col-span-3" />
+                  {/* Center spacer keeping canvas focal point wide open on both mobile and desktop */}
+                  <div className="flex-1 min-h-[26dvh] lg:min-h-0 lg:col-span-3" />
 
-                  {/* RIGHT COLUMN: Step Info Card */}
+                  {/* BOTTOM (Mobile) / RIGHT (Desktop): Step Info Card */}
                   <div
                     style={{
-                      transform: `translate3d(0, ${Math.round((0.5 - prog) * 24)}px, 0)`,
+                      transform: `translate3d(0, ${Math.round((0.5 - prog) * 16)}px, 0)`,
                     }}
-                    className={`col-span-12 lg:col-span-4 flex flex-col ${
+                    className={`lg:col-span-4 flex flex-col ${
                       scene.layout === "pour"
                         ? "lg:self-end lg:pb-6"
                         : "justify-center"
-                    } lg:pl-6 transition-opacity duration-500`}
+                    } lg:pl-6`}
                   >
-                    <div className="p-5 sm:p-6 lg:p-0 rounded-2xl bg-[#F5EFE6]/75 lg:bg-transparent backdrop-blur-md lg:backdrop-blur-none border border-[#1A1A1A]/10 lg:border-none max-w-sm">
-                      <div className="flex items-baseline gap-3 mb-2">
-                        <span className="text-[44px] sm:text-[56px] font-display font-normal leading-none text-[#1A1A1A]/75">
+                    <div className="p-4 sm:p-5 lg:p-0 rounded-2xl bg-[#F5EFE6]/85 lg:bg-transparent backdrop-blur-md lg:backdrop-blur-none border border-[#1A1A1A]/10 lg:border-none w-full lg:max-w-sm shadow-sm lg:shadow-none">
+                      <div className="flex items-baseline gap-2.5 mb-1 lg:mb-2">
+                        <span className="text-[28px] sm:text-[36px] lg:text-[56px] font-display font-normal leading-none text-[#1A1A1A]/75">
                           {scene.step}
                         </span>
-                        <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#5C554E]">
+                        <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-[0.2em] text-[#5C554E]">
                           {scene.eyebrow}
                         </span>
                       </div>
 
-                      <h2 className="text-[22px] sm:text-[26px] font-display font-bold text-[#1A1A1A] leading-tight mb-2.5">
+                      <h2 className="text-[18px] sm:text-[22px] lg:text-[26px] font-display font-bold text-[#1A1A1A] leading-tight mb-1.5 lg:mb-2.5">
                         {scene.title}
                       </h2>
 
-                      <p className="text-[13px] font-body text-[#3D2B1F]/90 leading-relaxed mb-6">
+                      <p className="text-[12px] lg:text-[13px] font-body text-[#3D2B1F]/90 leading-relaxed mb-3.5 lg:mb-6 line-clamp-2 lg:line-clamp-none">
                         {scene.description}
                       </p>
 
-                      <Link
-                        href={scene.ctaHref}
-                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-[12px] font-body font-semibold tracking-wide bg-[#1A1A1A] text-[#F5EFE6] hover:bg-[#3D2B1F] shadow-md transition-all duration-300"
-                      >
-                        <span>{scene.ctaLabel}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Link
+                          href={scene.ctaHref}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 lg:px-6 lg:py-3 rounded-full text-[11px] lg:text-[12px] font-body font-semibold tracking-wide bg-[#1A1A1A] text-[#F5EFE6] hover:bg-[#3D2B1F] shadow-md transition-all"
+                        >
+                          <span>{scene.ctaLabel}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+
+                        <Link
+                          href={scene.secondaryHref}
+                          className="lg:hidden inline-flex items-center gap-1 px-4 py-2.5 rounded-full text-[11px] font-body font-medium border border-[#1A1A1A]/20 text-[#1A1A1A]"
+                        >
+                          <span>{scene.secondaryLabel}</span>
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Bottom Scroll Progress Bar */}
-                <div className="flex items-center justify-between text-[11px] font-mono text-[#3D2B1F]">
-                  <div className="flex items-center gap-3">
+                <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-[#3D2B1F] pt-3">
+                  <div className="flex items-center gap-2.5">
                     <span className="font-semibold">0{idx + 1} / 04</span>
-                    <div className="w-28 sm:w-40 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
+                    <div className="w-20 sm:w-36 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#1A1A1A]"
                         style={{ width: `${Math.round(prog * 100)}%` }}
@@ -522,24 +559,19 @@ export default function HeroSequence() {
 
                   <button
                     onClick={() => scrollToSection(idx + 1)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F5EFE6]/80 backdrop-blur-sm border border-[#1A1A1A]/10 hover:bg-[#1A1A1A] hover:text-[#F5EFE6] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5EFE6]/85 backdrop-blur-sm border border-[#1A1A1A]/10 hover:bg-[#1A1A1A] hover:text-[#F5EFE6] transition-colors"
                   >
                     <span>
                       {idx < VIDEO_SCENES.length - 1
-                        ? "Keep Scrolling"
-                        : "Store Slides Below"}
+                        ? "Next Brew"
+                        : "Store Slides"}
                     </span>
                     <ArrowDown className="w-3 h-3 animate-bounce" />
                   </button>
                 </div>
               </div>
 
-              {/* Subtle border separating scenes visually */}
-              {isCurrent && (
-                <div className="sr-only">
-                  Active scroll scene {idx + 1}
-                </div>
-              )}
+              {isCurrent && <div className="sr-only">Active scroll scene {idx + 1}</div>}
             </section>
           </div>
         );
@@ -548,21 +580,21 @@ export default function HeroSequence() {
       {/* ───────── SECTION 4: SCROLL-DRIVEN 5-PHOTO SLIDE WALKTHROUGH ───────── */}
       <div
         ref={walkthroughTrackRef}
-        className="relative h-[460vh] w-full bg-[#F0EBE3]"
+        className="relative h-[360vh] lg:h-[460vh] w-full bg-[#F0EBE3]"
       >
-        <section className="sticky top-0 h-screen w-full overflow-hidden flex flex-col justify-between pt-24 pb-8">
+        <section className="sticky top-0 h-[100dvh] w-full overflow-hidden flex flex-col justify-between pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 lg:pb-8">
           {/* Top Walkthrough Header */}
-          <div className="w-full max-w-[1600px] mx-auto px-6 sm:px-10 lg:px-14 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-14 flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4">
             <div>
-              <div className="flex items-baseline gap-3 mb-1">
-                <span className="text-[36px] sm:text-[42px] font-display font-normal leading-none text-[#1A1A1A]/75">
+              <div className="flex items-baseline gap-2.5 mb-0.5 sm:mb-1">
+                <span className="text-[28px] sm:text-[36px] lg:text-[42px] font-display font-normal leading-none text-[#1A1A1A]/75">
                   4
                 </span>
-                <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#5C554E]">
+                <span className="text-[9px] sm:text-[10px] font-mono uppercase tracking-[0.2em] text-[#5C554E]">
                   SCROLL-DRIVEN STORE WALKTHROUGH
                 </span>
               </div>
-              <h2 className="font-display font-black text-3xl sm:text-5xl tracking-tight text-[#1A1A1A]">
+              <h2 className="font-display font-black text-2xl sm:text-4xl lg:text-5xl tracking-tight text-[#1A1A1A]">
                 STEP INSIDE{" "}
                 <span className="italic font-bold text-[#3D2B1F]">
                   The Liebe Cafe
@@ -570,19 +602,19 @@ export default function HeroSequence() {
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-[12px] font-body text-[#5C554E]">
-              <span className="inline-flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-[12px] font-body text-[#5C554E]">
+              <span className="hidden sm:inline-flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#8A6D3B]" />
                 Central Avenue, Ground Floor
               </span>
-              <span className="text-[#1A1A1A]/20">•</span>
+              <span className="hidden sm:inline text-[#1A1A1A]/20">•</span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#8A6D3B]" />
                 11 AM – 11 PM
               </span>
               <Link
                 href="/reserve"
-                className="ml-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[11px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] hover:bg-[#3D2B1F] transition-colors"
+                className="ml-auto sm:ml-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] hover:bg-[#3D2B1F] transition-colors"
               >
                 <Calendar className="w-3 h-3 text-[#D4B882]" />
                 <span>Book Table • ₹100</span>
@@ -591,10 +623,10 @@ export default function HeroSequence() {
           </div>
 
           {/* Horizontal Scroll-Driven Slide Track */}
-          <div className="my-auto w-full overflow-hidden py-4">
+          <div className="my-auto w-full overflow-hidden py-2 sm:py-4">
             <div
               ref={slideTrackRef}
-              className="flex items-center gap-6 sm:gap-10 px-6 sm:px-10 lg:px-14 w-max will-change-transform"
+              className="flex items-stretch gap-4 sm:gap-8 lg:gap-10 px-4 sm:px-8 lg:px-14 w-max will-change-transform"
             >
               {STORE_SLIDES.map((slide, sIdx) => {
                 const isFocused = sIdx === activeSlideIdx;
@@ -602,32 +634,30 @@ export default function HeroSequence() {
                   <article
                     key={slide.step}
                     onClick={() => scrollToSlide(sIdx)}
-                    className={`cursor-pointer w-[84vw] sm:w-[62vw] lg:w-[46vw] shrink-0 transition-all duration-500 ${
-                      isFocused ? "opacity-100 scale-100" : "opacity-75 scale-[0.97]"
+                    className={`cursor-pointer w-[84vw] sm:w-[64vw] lg:w-[46vw] shrink-0 transition-all duration-500 ${
+                      isFocused ? "opacity-100 scale-100" : "opacity-80 scale-[0.97]"
                     }`}
                   >
-                    <div className="relative rounded-[2rem] overflow-hidden bg-[#1A1A1A] border border-[#1A1A1A]/10 shadow-2xl shadow-[#3D2B1F]/15 aspect-[16/10] sm:aspect-[16/10] max-h-[54vh]">
+                    <div className="relative rounded-3xl lg:rounded-[2rem] overflow-hidden bg-[#1A1A1A] border border-[#1A1A1A]/10 shadow-xl shadow-[#3D2B1F]/15 h-[46dvh] min-h-[260px] max-h-[500px] w-full">
                       <img
                         src={slide.image}
                         alt={slide.title}
                         className="w-full h-full object-cover object-center"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent pointer-events-none" />
 
-                      {/* Slide Number Pill */}
-                      <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#F5EFE6]/90 backdrop-blur-md text-[10px] font-mono uppercase tracking-widest text-[#1A1A1A] font-semibold">
+                      <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 px-3 py-1 rounded-full bg-[#F5EFE6]/90 backdrop-blur-md text-[10px] font-mono uppercase tracking-widest text-[#1A1A1A] font-semibold">
                         {slide.step} / 0{STORE_SLIDES.length} · {slide.label}
                       </div>
 
-                      {/* Overlay Copy */}
-                      <div className="absolute bottom-5 left-5 right-5 text-white space-y-1">
+                      <div className="absolute bottom-4 left-4 right-4 sm:bottom-5 sm:left-5 sm:right-5 text-white space-y-1">
                         <div className="text-[10px] font-mono uppercase tracking-widest text-[#E7C7A4]">
                           {slide.subtitle}
                         </div>
-                        <h3 className="text-xl sm:text-2xl font-display font-bold">
+                        <h3 className="text-lg sm:text-2xl font-display font-bold">
                           {slide.title}
                         </h3>
-                        <p className="text-[12px] font-body text-white/85 line-clamp-2 max-w-lg">
+                        <p className="text-[11px] sm:text-[12px] font-body text-white/85 line-clamp-2 max-w-lg">
                           {slide.description}
                         </p>
                       </div>
@@ -636,28 +666,28 @@ export default function HeroSequence() {
                 );
               })}
 
-              {/* Final End Card inside Slide Track */}
-              <div className="w-[82vw] sm:w-[48vw] lg:w-[34vw] shrink-0 pr-6">
-                <div className="h-full max-h-[54vh] aspect-[16/10] sm:aspect-auto sm:h-[48vh] rounded-[2rem] bg-[#E8E0D4] border border-[#1A1A1A]/15 p-8 flex flex-col justify-between shadow-xl">
-                  <div className="space-y-3">
-                    <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#8A6D3B] font-semibold">
+              {/* Final End Card inside Slide Track (matched height so zero mobile overflow!) */}
+              <div className="w-[84vw] sm:w-[54vw] lg:w-[34vw] shrink-0 pr-4 sm:pr-6">
+                <div className="h-[46dvh] min-h-[260px] max-h-[500px] rounded-3xl lg:rounded-[2rem] bg-[#E8E0D4] border border-[#1A1A1A]/15 p-5 sm:p-8 flex flex-col justify-between shadow-xl">
+                  <div className="space-y-2 sm:space-y-3">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8A6D3B] font-semibold">
                       YOUR TABLE AWAITS
                     </span>
-                    <h3 className="text-2xl sm:text-3xl font-display font-bold text-[#1A1A1A] leading-tight">
+                    <h3 className="text-xl sm:text-3xl font-display font-bold text-[#1A1A1A] leading-tight">
                       Save Your Seat for{" "}
                       <span className="italic text-[#3D2B1F]">₹100</span>
                     </h3>
-                    <p className="text-[13px] font-body text-[#5C554E] leading-relaxed">
+                    <p className="text-[12px] sm:text-[13px] font-body text-[#5C554E] leading-relaxed line-clamp-3 sm:line-clamp-none">
                       Choose your preferred 90-minute time slot indoors or under
                       our fairy-lit patio. Your ₹100 deposit is deducted from
                       your bill.
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 pt-4">
+                  <div className="flex flex-wrap items-center gap-2.5 pt-2">
                     <Link
                       href="/reserve"
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-[12px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] hover:bg-[#3D2B1F] transition-colors"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 rounded-full text-[11px] sm:text-[12px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] hover:bg-[#3D2B1F] transition-colors"
                     >
                       <span>Reserve Table</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -665,7 +695,7 @@ export default function HeroSequence() {
 
                     <Link
                       href="/menu"
-                      className="px-5 py-3 rounded-full text-[12px] font-body font-medium border border-[#1A1A1A]/20 text-[#1A1A1A] hover:bg-[#1A1A1A]/5 transition-colors"
+                      className="px-4 py-2.5 sm:px-5 sm:py-3 rounded-full text-[11px] sm:text-[12px] font-body font-medium border border-[#1A1A1A]/20 text-[#1A1A1A] hover:bg-[#1A1A1A]/5 transition-colors"
                     >
                       View Menu
                     </Link>
@@ -676,12 +706,12 @@ export default function HeroSequence() {
           </div>
 
           {/* Bottom Slide Progress & Controls */}
-          <div className="w-full max-w-[1600px] mx-auto px-6 sm:px-10 lg:px-14 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] font-mono text-[#5C554E]">
+          <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-14 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-4 text-[10px] sm:text-[11px] font-mono text-[#5C554E]">
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <span className="font-semibold text-[#1A1A1A] shrink-0">
                 04 / 04 · SLIDE 0{activeSlideIdx + 1} / 0{STORE_SLIDES.length}
               </span>
-              <div className="flex-1 sm:w-48 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
+              <div className="flex-1 sm:w-44 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#1A1A1A]"
                   style={{ width: `${Math.round(walkProgressUI * 100)}%` }}
@@ -689,12 +719,12 @@ export default function HeroSequence() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto max-w-full">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1">
               {STORE_SLIDES.map((s, sIdx) => (
                 <button
                   key={s.step}
                   onClick={() => scrollToSlide(sIdx)}
-                  className={`px-3 py-1 rounded-full transition-colors whitespace-nowrap ${
+                  className={`px-2.5 sm:px-3 py-1 rounded-full transition-colors whitespace-nowrap ${
                     activeSlideIdx === sIdx
                       ? "bg-[#1A1A1A] text-[#F5EFE6] font-semibold"
                       : "bg-[#E8E0D4] text-[#5C554E] hover:text-[#1A1A1A]"
@@ -706,7 +736,7 @@ export default function HeroSequence() {
 
               <button
                 onClick={() => scrollToSection(0)}
-                className="ml-2 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#E8E0D4] border border-[#1A1A1A]/15 text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-[#F5EFE6] transition-colors shrink-0"
+                className="ml-1 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#E8E0D4] border border-[#1A1A1A]/15 text-[#1A1A1A] hover:bg-[#1A1A1A] hover:text-[#F5EFE6] transition-colors shrink-0"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Top</span>
@@ -716,8 +746,8 @@ export default function HeroSequence() {
         </section>
       </div>
 
-      {/* Floating Right-Edge Scroll Chapter Dots (01..04) */}
-      <div className="fixed right-4 sm:right-6 top-1/2 -translate-y-1/2 z-40 flex flex-col items-center gap-3">
+      {/* Floating Right-Edge Scroll Chapter Dots (hidden on tiny phones so cards stay clean, visible sm+) */}
+      <div className="hidden sm:flex fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-3">
         {[
           { step: "1", label: "Beans" },
           { step: "2", label: "Bloom" },
@@ -733,7 +763,7 @@ export default function HeroSequence() {
               className="group flex items-center gap-2 focus:outline-none"
             >
               <span
-                className={`text-[10px] font-mono transition-opacity hidden sm:inline ${
+                className={`text-[10px] font-mono transition-opacity hidden md:inline ${
                   isCurrent
                     ? "opacity-100 text-[#1A1A1A] font-bold"
                     : "opacity-0 group-hover:opacity-70 text-[#5C554E]"

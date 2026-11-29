@@ -28,7 +28,7 @@ export default function GalleryPage() {
   return (
     <div className="bg-[#F0EBE3] text-[#1A1A1A] min-h-screen">
       <Navbar />
-      <div className="pt-28 pb-20 max-w-6xl mx-auto px-6 sm:px-10">
+      <div className="pt-24 sm:pt-28 pb-16 sm:pb-20 max-w-6xl mx-auto px-4 sm:px-10">
         <div className="mb-12 max-w-2xl">
           <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-espresso-muted mb-2">Visual Atmosphere</p>
           <h1 className="text-4xl sm:text-5xl font-display font-bold text-espresso mb-3">The Gallery</h1>

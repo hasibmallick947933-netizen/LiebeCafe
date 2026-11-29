@@ -344,7 +344,7 @@ function AdminContent() {
   };
 
   return (
-    <div className="pt-28 pb-20 max-w-7xl mx-auto px-6 sm:px-10 space-y-8">
+    <div className="pt-24 sm:pt-28 pb-16 sm:pb-20 max-w-7xl mx-auto px-4 sm:px-10 space-y-6 sm:space-y-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-5 border-b border-espresso/10 gap-4">
         <div>
@@ -412,7 +412,7 @@ function AdminContent() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-espresso/8 pb-2">
+      <div className="flex items-center gap-2 border-b border-espresso/8 pb-2 overflow-x-auto whitespace-nowrap">
         {([
           { id: "reservations" as const, icon: Calendar, label: `Reservations (${reservations.length})` },
           { id: "gallery" as const, icon: UploadCloud, label: `Gallery (${galleryItems.length})` },
