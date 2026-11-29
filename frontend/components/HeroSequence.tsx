@@ -566,31 +566,31 @@ export default function HeroSequence() {
             className="absolute inset-0 w-full h-full block"
           />
 
-          {/* Mobile Overlay Layout (zero expensive backdrop-blur so GPU runs 60fps!) */}
-          <div className="relative z-10 h-full w-full px-4 pt-20 pb-5 flex flex-col justify-between">
+          {/* Mobile Overlay Layout (ultra-compact bottom so full video shines on phone) */}
+          <div className="relative z-10 h-full w-full px-4 pt-16 pb-3 flex flex-col justify-between">
             {/* TOP: Editorial Headline */}
             <div className="pt-1">
-              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8A6D3B] font-semibold mb-1">
+              <div className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#8A6D3B] font-semibold mb-0.5">
                 0{activeMobileScene.step} · {activeMobileScene.eyebrow}
               </div>
-              <h1 className="font-display font-black text-[clamp(2rem,8.8vw,2.9rem)] leading-[0.95] tracking-tight text-[#1A1A1A]">
+              <h1 className="font-display font-black text-[clamp(1.85rem,8vw,2.6rem)] leading-[0.94] tracking-tight text-[#1A1A1A]">
                 {activeMobileScene.headline.join(" ")}
               </h1>
             </div>
 
-            {/* BOTTOM: Crisp lightweight card + direct-DOM progress bar */}
-            <div className="space-y-3">
-              <div className="p-4 rounded-2xl bg-[#F5EFE6]/92 border border-[#1A1A1A]/10 shadow-sm">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <h2 className="text-[18px] font-display font-bold text-[#1A1A1A] leading-tight">
+            {/* BOTTOM: Compact card + slim progress bar */}
+            <div className="space-y-1.5">
+              <div className="px-3.5 py-2.5 rounded-2xl bg-[#F5EFE6]/88 border border-[#1A1A1A]/10 shadow-sm space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-display font-bold text-[#1A1A1A] leading-tight">
                     {activeMobileScene.title}
                   </h2>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     {VIDEO_SCENES.map((sc, sIdx) => (
                       <button
                         key={sc.id}
                         onClick={() => scrollToMobileScene(sIdx)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-colors ${
+                        className={`w-5 h-5 rounded-full text-[9px] font-mono flex items-center justify-center transition-colors ${
                           mobileSceneIdx === sIdx
                             ? "bg-[#1A1A1A] text-[#F5EFE6] font-bold"
                             : "bg-[#1A1A1A]/10 text-[#5C554E]"
@@ -602,34 +602,26 @@ export default function HeroSequence() {
                   </div>
                 </div>
 
-                <p className="text-[12px] font-body text-[#3D2B1F]/90 leading-snug line-clamp-2 mb-3">
-                  {activeMobileScene.description}
-                </p>
-
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between gap-2.5">
+                  <p className="text-[11px] font-body text-[#3D2B1F]/85 line-clamp-1 flex-1 min-w-0">
+                    {activeMobileScene.description}
+                  </p>
                   <Link
                     href={activeMobileScene.ctaHref}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-[11px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] shadow-sm"
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-[11px] font-body font-semibold bg-[#1A1A1A] text-[#F5EFE6] shrink-0 whitespace-nowrap"
                   >
                     <span>{activeMobileScene.ctaLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-
-                  <Link
-                    href={activeMobileScene.secondaryHref}
-                    className="inline-flex items-center gap-1 px-4 py-2.5 rounded-full text-[11px] font-body font-medium border border-[#1A1A1A]/20 text-[#1A1A1A]"
-                  >
-                    <span>{activeMobileScene.secondaryLabel}</span>
+                    <ArrowRight className="w-3 h-3" />
                   </Link>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[10px] font-mono text-[#3D2B1F]">
-                <div className="flex items-center gap-2.5">
-                  <span ref={mobilePctRef} className="font-semibold w-8">
+              <div className="flex items-center justify-between text-[9px] font-mono text-[#3D2B1F]">
+                <div className="flex items-center gap-2">
+                  <span ref={mobilePctRef} className="font-semibold w-7">
                     0%
                   </span>
-                  <div className="w-28 h-[2.5px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
+                  <div className="w-24 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
                     <div
                       ref={mobileBarRef}
                       className="h-full bg-[#1A1A1A]"
@@ -641,10 +633,10 @@ export default function HeroSequence() {
 
                 <button
                   onClick={() => scrollToSection(3)}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F5EFE6]/90 border border-[#1A1A1A]/10 text-[#1A1A1A]"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F5EFE6]/85 border border-[#1A1A1A]/10 text-[#1A1A1A]"
                 >
                   <span>Store Tour</span>
-                  <ArrowDown className="w-3 h-3" />
+                  <ArrowDown className="w-2.5 h-2.5" />
                 </button>
               </div>
             </div>
