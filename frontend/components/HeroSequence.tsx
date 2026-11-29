@@ -292,14 +292,18 @@ export default function HeroSequence() {
 
       if (isMobile) {
         const mCanvas = mobileCanvasRef.current;
-        if (mCanvas && (mCanvas.width !== w || mCanvas.height !== h)) {
-          mCanvas.width = w;
-          mCanvas.height = h;
-          const idx = Math.max(0, lastDrawnMobileIdx.current);
-          const img = mobileFramesRef.current[idx];
-          if (img && img.complete && img.naturalWidth > 0) {
-            const ctx = mCanvas.getContext("2d", { alpha: false });
-            if (ctx) drawCover(ctx, img, w, h);
+        if (mCanvas) {
+          const cw = Math.floor((mCanvas.clientWidth || window.innerWidth) * dpr);
+          const ch = Math.floor((mCanvas.clientHeight || window.innerHeight) * dpr);
+          if (cw > 0 && ch > 0 && (mCanvas.width !== cw || mCanvas.height !== ch)) {
+            mCanvas.width = cw;
+            mCanvas.height = ch;
+            const idx = Math.max(0, lastDrawnMobileIdx.current);
+            const img = mobileFramesRef.current[idx];
+            if (img && img.complete && img.naturalWidth > 0) {
+              const ctx = mCanvas.getContext("2d", { alpha: false });
+              if (ctx) drawCover(ctx, img, cw, ch);
+            }
           }
         }
       } else {
@@ -551,7 +555,7 @@ export default function HeroSequence() {
         ref={mobileTrackRef}
         className="lg:hidden relative h-[320vh] w-full bg-[#EFE5D1]"
       >
-        <section className="sticky top-0 h-[100dvh] w-full overflow-hidden">
+        <section className="sticky top-0 full-dvh w-full overflow-hidden">
           <canvas
             ref={mobileCanvasRef}
             className="absolute inset-0 w-full h-full block"
@@ -763,7 +767,7 @@ export default function HeroSequence() {
         ref={walkthroughTrackRef}
         className="relative h-[300vh] lg:h-[460vh] w-full bg-[#F0EBE3]"
       >
-        <section className="sticky top-0 h-[100dvh] w-full overflow-hidden flex flex-col justify-between pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 lg:pb-8">
+        <section className="sticky top-0 full-dvh w-full overflow-hidden flex flex-col justify-between pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 lg:pb-8">
           <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-14 flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4">
             <div>
               <div className="flex items-baseline gap-2.5 mb-0.5 sm:mb-1">
@@ -817,7 +821,7 @@ export default function HeroSequence() {
                       isFocused ? "opacity-100" : "opacity-80"
                     }`}
                   >
-                    <div className="relative rounded-3xl lg:rounded-[2rem] overflow-hidden bg-[#1A1A1A] border border-[#1A1A1A]/10 shadow-xl shadow-[#3D2B1F]/15 h-[48dvh] lg:h-[52vh] min-h-[260px] max-h-[520px] w-full">
+                    <div className="relative rounded-3xl lg:rounded-[2rem] overflow-hidden bg-[#1A1A1A] border border-[#1A1A1A]/10 shadow-xl shadow-[#3D2B1F]/15 slide-card-h lg:h-[52vh] w-full">
                       <img
                         src={slide.image}
                         alt={slide.title}
@@ -846,7 +850,7 @@ export default function HeroSequence() {
               })}
 
               <div className="w-[84vw] sm:w-[54vw] lg:w-[34vw] shrink-0 pr-4 sm:pr-6">
-                <div className="h-[48dvh] lg:h-[52vh] min-h-[260px] max-h-[520px] rounded-3xl lg:rounded-[2rem] bg-[#E8E0D4] border border-[#1A1A1A]/15 p-5 sm:p-8 flex flex-col justify-between shadow-xl">
+                <div className="slide-card-h lg:h-[52vh] rounded-3xl lg:rounded-[2rem] bg-[#E8E0D4] border border-[#1A1A1A]/15 p-5 sm:p-8 flex flex-col justify-between shadow-xl">
                   <div className="space-y-2 sm:space-y-3">
                     <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8A6D3B] font-semibold">
                       YOUR TABLE AWAITS

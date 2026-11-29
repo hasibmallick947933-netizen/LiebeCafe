@@ -40,3 +40,24 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #9b8d7c;
 }
+
+/* Universal full-viewport height (falls back to 100vh on older Android/Samsung browsers) */
+.full-dvh {
+  height: 100vh;
+}
+@supports (height: 100dvh) {
+  .full-dvh {
+    height: 100dvh;
+  }
+}
+
+.slide-card-h {
+  height: 46vh;
+  min-height: 260px;
+  max-height: 520px;
+}
+@supports (height: 46dvh) {
+  .slide-card-h {
+    height: 46dvh;
+  }
+}
