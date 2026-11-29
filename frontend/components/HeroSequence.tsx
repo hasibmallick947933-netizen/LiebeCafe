@@ -26,7 +26,6 @@ interface VideoScene {
   secondaryLabel: string;
   secondaryHref: string;
   layout: "classic" | "pour" | "latte";
-  mobileFocalX: number; // 0.5 centered, >0.5 shifts view slightly right for spout/kettle
 }
 
 interface StoreSlide {
@@ -37,6 +36,8 @@ interface StoreSlide {
   description: string;
   image: string;
 }
+
+const MOBILE_FRAME_COUNT = 108; // 36 frames x 3 consecutive pre-blended 9:16 cyclorama clips
 
 const VIDEO_SCENES: VideoScene[] = [
   {
@@ -55,7 +56,6 @@ const VIDEO_SCENES: VideoScene[] = [
     secondaryLabel: "Explore Menu",
     secondaryHref: "/menu",
     layout: "classic",
-    mobileFocalX: 0.5,
   },
   {
     id: 2,
@@ -73,7 +73,6 @@ const VIDEO_SCENES: VideoScene[] = [
     secondaryLabel: "View Gallery",
     secondaryHref: "/gallery",
     layout: "pour",
-    mobileFocalX: 0.57,
   },
   {
     id: 3,
@@ -91,11 +90,8 @@ const VIDEO_SCENES: VideoScene[] = [
     secondaryLabel: "See Full Menu",
     secondaryHref: "/menu",
     layout: "latte",
-    mobileFocalX: 0.5,
   },
 ];
-
-const TOTAL_FRAMES = VIDEO_SCENES.reduce((sum, s) => sum + s.frameCount, 0);
 
 const STORE_SLIDES: StoreSlide[] = [
   {
@@ -149,157 +145,81 @@ function padFrame(n: number) {
   return String(n).padStart(3, "0");
 }
 
-function drawFullCover(
+function drawCover(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   cw: number,
-  ch: number,
-  focalX = 0.5,
-  alpha = 1
+  ch: number
 ) {
-  const iw = img.naturalWidth || 1280;
-  const ih = img.naturalHeight || 720;
+  const iw = img.naturalWidth || 450;
+  const ih = img.naturalHeight || 800;
   const scale = Math.max(cw / iw, ch / ih);
   const nw = iw * scale;
   const nh = ih * scale;
-  const overflowX = Math.max(0, nw - cw);
-  const x = -overflowX * focalX;
+  const x = (cw - nw) / 2;
   const y = (ch - nh) / 2;
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
   ctx.drawImage(img, x, y, nw, nh);
-  ctx.restore();
-}
-
-// Resolve a global normalized scroll progress [0..1] across all 3 consecutive videos into scene index + frame + optional crossfade
-function resolveContinuousFrame(
-  progress: number,
-  framesAll: HTMLImageElement[][]
-) {
-  const clamped = Math.max(0, Math.min(0.99999, progress));
-  const globalFloat = clamped * (TOTAL_FRAMES - 1);
-
-  let offset = 0;
-  for (let s = 0; s < VIDEO_SCENES.length; s++) {
-    const len = VIDEO_SCENES[s].frameCount;
-    if (globalFloat < offset + len || s === VIDEO_SCENES.length - 1) {
-      const localFloat = globalFloat - offset;
-      const frameIdx = Math.min(len - 1, Math.max(0, Math.round(localFloat)));
-      const img = framesAll[s]?.[frameIdx];
-
-      // Smooth 5-frame crossfade right at the seam into next video
-      let nextImg: HTMLImageElement | null = null;
-      let blend = 0;
-      let nextFocalX = 0.5;
-      if (s < VIDEO_SCENES.length - 1 && localFloat > len - 6) {
-        blend = Math.max(0, Math.min(1, (localFloat - (len - 6)) / 6));
-        nextImg = framesAll[s + 1]?.[0] || null;
-        nextFocalX = VIDEO_SCENES[s + 1].mobileFocalX;
-      }
-
-      return {
-        sceneIdx: s,
-        frameIdx,
-        img,
-        focalX: VIDEO_SCENES[s].mobileFocalX,
-        nextImg,
-        blend,
-        nextFocalX,
-      };
-    }
-    offset += len;
-  }
-
-  return {
-    sceneIdx: 0,
-    frameIdx: 0,
-    img: framesAll[0]?.[0],
-    focalX: 0.5,
-    nextImg: null,
-    blend: 0,
-    nextFocalX: 0.5,
-  };
 }
 
 export default function HeroSequence() {
-  // Desktop state
+  // Desktop state (unchanged)
   const [activeNavIdx, setActiveNavIdx] = useState(0);
   const [sceneProgressUI, setSceneProgressUI] = useState<number[]>([0, 0, 0]);
 
-  // Shared Walkthrough state
+  // Shared Walkthrough slide index state
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
-  const [walkProgressUI, setWalkProgressUI] = useState(0);
 
-  // Mobile unified continuous film state
+  // Mobile only re-renders when switching parts 1 -> 2 -> 3
   const [mobileSceneIdx, setMobileSceneIdx] = useState(0);
-  const [mobileFilmProgUI, setMobileFilmProgUI] = useState(0);
 
   // Desktop refs
   const sceneTrackRefs = useRef<(HTMLDivElement | null)[]>([]);
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
+  const desktopFramesRef = useRef<HTMLImageElement[][]>([[], [], []]);
   const targetSceneProg = useRef<number[]>([0, 0, 0]);
   const currentSceneProg = useRef<number[]>([0, 0, 0]);
   const lastDrawnFrame = useRef<number[]>([-1, -1, -1]);
 
-  // Mobile unified refs
+  // Mobile lightweight refs (zero per-frame React state updates)
   const mobileTrackRef = useRef<HTMLDivElement | null>(null);
   const mobileCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mobileFramesRef = useRef<HTMLImageElement[]>([]);
   const targetMobileProg = useRef(0);
   const currentMobileProg = useRef(0);
-  const lastDrawnMobileKey = useRef<string>("");
+  const lastDrawnMobileIdx = useRef<number>(-1);
+  const mobileBarRef = useRef<HTMLDivElement | null>(null);
+  const mobilePctRef = useRef<HTMLSpanElement | null>(null);
 
-  // Walkthrough refs (shared track, responsive inside)
+  // Walkthrough shared refs
   const walkthroughTrackRef = useRef<HTMLDivElement | null>(null);
   const slideTrackRef = useRef<HTMLDivElement | null>(null);
+  const walkBarRef = useRef<HTMLDivElement | null>(null);
   const targetWalkProg = useRef(0);
   const currentWalkProg = useRef(0);
 
-  // Shared single-fetch preloaded frame arrays
-  const framesRef = useRef<HTMLImageElement[][]>([[], [], []]);
-
-  // Preload frames ONCE cleanly
+  // Preload ONLY the frames required for the active device class (1.4 MB on phones, full HD on laptops)
   useEffect(() => {
     let cancelled = false;
 
-    const preloadScene = (sceneIdx: number) => {
-      const scene = VIDEO_SCENES[sceneIdx];
-      const arr: HTMLImageElement[] = new Array(scene.frameCount);
-      framesRef.current[sceneIdx] = arr;
+    const loadMobileFrames = () => {
+      if (mobileFramesRef.current.length > 0) return;
+      const arr: HTMLImageElement[] = new Array(MOBILE_FRAME_COUNT);
+      mobileFramesRef.current = arr;
 
-      for (let i = 1; i <= scene.frameCount; i++) {
+      for (let i = 1; i <= MOBILE_FRAME_COUNT; i++) {
         const img = new Image();
-        img.src = `${scene.folder}/frame_${padFrame(i)}.jpg`;
+        img.decoding = "async";
+        img.src = `/frames/mobile/frame_${padFrame(i)}.jpg`;
         img.onload = () => {
           if (cancelled) return;
-          if (i === 1) {
-            // Paint desktop canvas immediately
-            if (lastDrawnFrame.current[sceneIdx] <= 0) {
-              const canvas = canvasRefs.current[sceneIdx];
-              if (canvas && canvas.width > 0) {
-                const ctx = canvas.getContext("2d");
-                if (ctx) {
-                  drawFullCover(ctx, img, canvas.width, canvas.height, 0.5, 1);
-                  lastDrawnFrame.current[sceneIdx] = 0;
-                }
-              }
-            }
-            // Paint mobile unified canvas immediately on frame 1 of scene 0
-            if (sceneIdx === 0 && lastDrawnMobileKey.current === "") {
-              const mCanvas = mobileCanvasRef.current;
-              if (mCanvas && mCanvas.width > 0) {
-                const ctx = mCanvas.getContext("2d");
-                if (ctx) {
-                  drawFullCover(
-                    ctx,
-                    img,
-                    mCanvas.width,
-                    mCanvas.height,
-                    VIDEO_SCENES[0].mobileFocalX,
-                    1
-                  );
-                  lastDrawnMobileKey.current = "0-0-0";
-                }
+          img.decode?.().catch(() => {});
+          if (i === 1 && lastDrawnMobileIdx.current < 0) {
+            const mCanvas = mobileCanvasRef.current;
+            if (mCanvas && mCanvas.width > 0) {
+              const ctx = mCanvas.getContext("2d", { alpha: false });
+              if (ctx) {
+                drawCover(ctx, img, mCanvas.width, mCanvas.height);
+                lastDrawnMobileIdx.current = 0;
               }
             }
           }
@@ -308,49 +228,95 @@ export default function HeroSequence() {
       }
     };
 
-    preloadScene(0);
-    const t = setTimeout(() => {
-      if (!cancelled) {
-        preloadScene(1);
-        preloadScene(2);
-      }
-    }, 100);
+    const loadDesktopFrames = () => {
+      if (desktopFramesRef.current[0].length > 0) return;
+      const preloadScene = (sceneIdx: number) => {
+        const scene = VIDEO_SCENES[sceneIdx];
+        const arr: HTMLImageElement[] = new Array(scene.frameCount);
+        desktopFramesRef.current[sceneIdx] = arr;
 
+        for (let i = 1; i <= scene.frameCount; i++) {
+          const img = new Image();
+          img.src = `${scene.folder}/frame_${padFrame(i)}.jpg`;
+          img.onload = () => {
+            if (cancelled) return;
+            if (i === 1 && lastDrawnFrame.current[sceneIdx] <= 0) {
+              const canvas = canvasRefs.current[sceneIdx];
+              if (canvas && canvas.width > 0) {
+                const ctx = canvas.getContext("2d");
+                if (ctx) {
+                  drawCover(ctx, img, canvas.width, canvas.height);
+                  lastDrawnFrame.current[sceneIdx] = 0;
+                }
+              }
+            }
+          };
+          arr[i - 1] = img;
+        }
+      };
+
+      preloadScene(0);
+      setTimeout(() => {
+        if (!cancelled) {
+          preloadScene(1);
+          preloadScene(2);
+        }
+      }, 120);
+    };
+
+    const checkAndLoad = () => {
+      if (window.innerWidth < 1024) {
+        loadMobileFrames();
+      } else {
+        loadDesktopFrames();
+      }
+    };
+
+    checkAndLoad();
+    window.addEventListener("resize", checkAndLoad);
     return () => {
       cancelled = true;
-      clearTimeout(t);
+      window.removeEventListener("resize", checkAndLoad);
     };
   }, []);
 
-  // Size both desktop & mobile canvases sharply for device DPR
+  // Size canvases cleanly (capped DPR on mobile for silky 60fps painting)
   useEffect(() => {
     const updateCanvasSizes = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isMobile = window.innerWidth < 1024;
+      const dpr = isMobile
+        ? Math.min(window.devicePixelRatio || 1, 1.25)
+        : Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.floor(window.innerWidth * dpr);
       const h = Math.floor(window.innerHeight * dpr);
 
-      // Mobile unified canvas
-      const mCanvas = mobileCanvasRef.current;
-      if (mCanvas && (mCanvas.width !== w || mCanvas.height !== h)) {
-        mCanvas.width = w;
-        mCanvas.height = h;
-        lastDrawnMobileKey.current = "";
-      }
-
-      // Desktop canvases
-      canvasRefs.current.forEach((canvas, idx) => {
-        if (!canvas) return;
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-          const drawn = Math.max(0, lastDrawnFrame.current[idx]);
-          const img = framesRef.current[idx]?.[drawn];
+      if (isMobile) {
+        const mCanvas = mobileCanvasRef.current;
+        if (mCanvas && (mCanvas.width !== w || mCanvas.height !== h)) {
+          mCanvas.width = w;
+          mCanvas.height = h;
+          const idx = Math.max(0, lastDrawnMobileIdx.current);
+          const img = mobileFramesRef.current[idx];
           if (img && img.complete && img.naturalWidth > 0) {
-            const ctx = canvas.getContext("2d");
-            if (ctx) drawFullCover(ctx, img, w, h, 0.5, 1);
+            const ctx = mCanvas.getContext("2d", { alpha: false });
+            if (ctx) drawCover(ctx, img, w, h);
           }
         }
-      });
+      } else {
+        canvasRefs.current.forEach((canvas, idx) => {
+          if (!canvas) return;
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+            const drawn = Math.max(0, lastDrawnFrame.current[idx]);
+            const img = desktopFramesRef.current[idx]?.[drawn];
+            if (img && img.complete && img.naturalWidth > 0) {
+              const ctx = canvas.getContext("2d");
+              if (ctx) drawCover(ctx, img, w, h);
+            }
+          }
+        });
+      }
     };
 
     updateCanvasSizes();
@@ -362,7 +328,7 @@ export default function HeroSequence() {
     };
   }, []);
 
-  // Unified 60fps scroll animation loop (routes between Mobile continuous film vs Desktop 3 scenes)
+  // Zero-jank 60fps animation loop
   useEffect(() => {
     let rafId = 0;
     let uiTick = 0;
@@ -372,7 +338,6 @@ export default function HeroSequence() {
       const isMobile = window.innerWidth < 1024;
 
       if (isMobile) {
-        // ─── MOBILE: Single continuous 3-video film track ───
         const mTrack = mobileTrackRef.current;
         if (mTrack) {
           const rect = mTrack.getBoundingClientRect();
@@ -383,62 +348,48 @@ export default function HeroSequence() {
           );
         }
 
+        // Responsive fast lerp on phone touch scroll
         const diff = targetMobileProg.current - currentMobileProg.current;
-        if (Math.abs(diff) > 0.0004) {
-          currentMobileProg.current += diff * 0.16;
+        if (Math.abs(diff) > 0.0005) {
+          currentMobileProg.current += diff * 0.25;
         } else {
           currentMobileProg.current = targetMobileProg.current;
         }
 
-        const resolved = resolveContinuousFrame(
-          currentMobileProg.current,
-          framesRef.current
+        const frameIdx = Math.min(
+          MOBILE_FRAME_COUNT - 1,
+          Math.max(
+            0,
+            Math.round(currentMobileProg.current * (MOBILE_FRAME_COUNT - 1))
+          )
         );
-        const drawKey = `${resolved.sceneIdx}-${resolved.frameIdx}-${Math.round(resolved.blend * 10)}`;
 
-        if (drawKey !== lastDrawnMobileKey.current) {
+        if (frameIdx !== lastDrawnMobileIdx.current) {
+          const img = mobileFramesRef.current[frameIdx];
           const mCanvas = mobileCanvasRef.current;
-          const img = resolved.img;
-          if (mCanvas && img && img.complete && img.naturalWidth > 0) {
-            const ctx = mCanvas.getContext("2d");
+          if (img && img.complete && img.naturalWidth > 0 && mCanvas) {
+            const ctx = mCanvas.getContext("2d", { alpha: false });
             if (ctx) {
-              ctx.clearRect(0, 0, mCanvas.width, mCanvas.height);
-              drawFullCover(
-                ctx,
-                img,
-                mCanvas.width,
-                mCanvas.height,
-                resolved.focalX,
-                1
-              );
-              if (
-                resolved.blend > 0 &&
-                resolved.nextImg &&
-                resolved.nextImg.complete &&
-                resolved.nextImg.naturalWidth > 0
-              ) {
-                drawFullCover(
-                  ctx,
-                  resolved.nextImg,
-                  mCanvas.width,
-                  mCanvas.height,
-                  resolved.nextFocalX,
-                  resolved.blend
-                );
-              }
-              lastDrawnMobileKey.current = drawKey;
+              drawCover(ctx, img, mCanvas.width, mCanvas.height);
+              lastDrawnMobileIdx.current = frameIdx;
             }
           }
         }
 
-        if (uiTick % 3 === 0) {
-          setMobileSceneIdx((prev) =>
-            prev !== resolved.sceneIdx ? resolved.sceneIdx : prev
-          );
-          setMobileFilmProgUI(currentMobileProg.current);
+        // Update mobile progress bar & % via DOM refs directly (0 React re-renders!)
+        const pct = Math.round(currentMobileProg.current * 100);
+        if (mobileBarRef.current) {
+          mobileBarRef.current.style.width = `${pct}%`;
         }
+        if (mobilePctRef.current) {
+          mobilePctRef.current.textContent = `${pct}%`;
+        }
+
+        // Only update React state when crossing between Scene 1 (0..35), Scene 2 (36..71), Scene 3 (72..107)
+        const activeScene = frameIdx < 36 ? 0 : frameIdx < 72 ? 1 : 2;
+        setMobileSceneIdx((prev) => (prev !== activeScene ? activeScene : prev));
       } else {
-        // ─── DESKTOP / LAPTOP: Unchanged 3 full scenes ───
+        // ─── DESKTOP: Unchanged ───
         let currentActive = 0;
 
         VIDEO_SCENES.forEach((_, idx) => {
@@ -457,7 +408,10 @@ export default function HeroSequence() {
         });
 
         const walkElCheck = walkthroughTrackRef.current;
-        if (walkElCheck && walkElCheck.getBoundingClientRect().top <= vh * 0.45) {
+        if (
+          walkElCheck &&
+          walkElCheck.getBoundingClientRect().top <= vh * 0.45
+        ) {
           currentActive = VIDEO_SCENES.length;
         }
 
@@ -483,12 +437,12 @@ export default function HeroSequence() {
           );
 
           if (frameIdx !== lastDrawnFrame.current[idx]) {
-            const img = framesRef.current[idx]?.[frameIdx];
+            const img = desktopFramesRef.current[idx]?.[frameIdx];
             const canvas = canvasRefs.current[idx];
             if (img && img.complete && img.naturalWidth > 0 && canvas) {
               const ctx = canvas.getContext("2d");
               if (ctx) {
-                drawFullCover(ctx, img, canvas.width, canvas.height, 0.5, 1);
+                drawCover(ctx, img, canvas.width, canvas.height);
                 lastDrawnFrame.current[idx] = frameIdx;
               }
             }
@@ -500,7 +454,7 @@ export default function HeroSequence() {
         }
       }
 
-      // ─── SHARED STORE WALKTHROUGH SLIDE TRACK ───
+      // ─── WALKTHROUGH HORIZONTAL SLIDE TRACK ───
       const walkEl = walkthroughTrackRef.current;
       if (walkEl) {
         const rect = walkEl.getBoundingClientRect();
@@ -512,8 +466,8 @@ export default function HeroSequence() {
       }
 
       const walkDiff = targetWalkProg.current - currentWalkProg.current;
-      if (Math.abs(walkDiff) > 0.0003) {
-        currentWalkProg.current += walkDiff * 0.14;
+      if (Math.abs(walkDiff) > 0.0004) {
+        currentWalkProg.current += walkDiff * (isMobile ? 0.22 : 0.14);
       } else {
         currentWalkProg.current = targetWalkProg.current;
       }
@@ -525,9 +479,12 @@ export default function HeroSequence() {
         trackEl.style.transform = `translate3d(-${shiftPx}px, 0, 0)`;
       }
 
+      if (walkBarRef.current) {
+        walkBarRef.current.style.width = `${Math.round(currentWalkProg.current * 100)}%`;
+      }
+
       uiTick++;
-      if (uiTick % 3 === 0) {
-        setWalkProgressUI(currentWalkProg.current);
+      if (uiTick % 4 === 0) {
         const slideIdx = Math.min(
           STORE_SLIDES.length - 1,
           Math.round(currentWalkProg.current * (STORE_SLIDES.length - 1))
@@ -572,7 +529,7 @@ export default function HeroSequence() {
     const vh = window.innerHeight || 1;
     const scrollable = Math.max(1, mTrack.offsetHeight - vh);
     const startTop = mTrack.getBoundingClientRect().top + window.scrollY;
-    const fraction = sceneIdx === 0 ? 0 : sceneIdx === 1 ? 0.36 : 0.72;
+    const fraction = sceneIdx === 0 ? 0 : sceneIdx === 1 ? 0.36 : 0.74;
     window.scrollTo({
       top: startTop + fraction * scrollable,
       behavior: "smooth",
@@ -597,46 +554,35 @@ export default function HeroSequence() {
   return (
     <div className="relative w-full bg-[#EFE5D1]">
       {/* ═══════════════════════════════════════════════════════════════════════
-          MOBILE ONLY (< lg): ONE CONTINUOUS FULL-SCREEN CONSECUTIVE VIDEO FILM
-          All 3 videos fit 100dvh full screen and scrub smoothly end-to-end
+          MOBILE ONLY (< lg): SEAMLESS 9:16 CYCLORAMA CONTINUOUS VIDEO STAGE
       ═══════════════════════════════════════════════════════════════════════ */}
       <div
         ref={mobileTrackRef}
-        className="lg:hidden relative h-[440vh] w-full bg-[#EFE5D1]"
+        className="lg:hidden relative h-[320vh] w-full bg-[#EFE5D1]"
       >
         <section className="sticky top-0 h-[100dvh] w-full overflow-hidden">
-          {/* Full-screen edge-to-edge video canvas */}
           <canvas
             ref={mobileCanvasRef}
             className="absolute inset-0 w-full h-full block"
           />
 
-          {/* Subtle top & bottom gradient scrims so navbar, text, and buttons pop without hiding the center subject */}
-          <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-[#F5EFE6]/90 via-[#F5EFE6]/45 to-transparent pointer-events-none" />
-          <div className="absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-[#F5EFE6]/95 via-[#F5EFE6]/70 to-transparent pointer-events-none" />
-
-          {/* Mobile Overlay Layout */}
+          {/* Mobile Overlay Layout (zero expensive backdrop-blur so GPU runs 60fps!) */}
           <div className="relative z-10 h-full w-full px-4 pt-20 pb-5 flex flex-col justify-between">
-            {/* TOP: Clean single-screen headline synced to current video part */}
+            {/* TOP: Editorial Headline */}
             <div className="pt-1">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8A6D3B] font-semibold">
-                  0{activeMobileScene.step} · {activeMobileScene.eyebrow}
-                </span>
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8A6D3B] font-semibold mb-1">
+                0{activeMobileScene.step} · {activeMobileScene.eyebrow}
               </div>
-              <h1
-                key={activeMobileScene.id}
-                className="font-display font-black text-[clamp(2.1rem,9.2vw,3.1rem)] leading-[0.95] tracking-tight text-[#1A1A1A] drop-shadow-[0_1px_1px_rgba(245,239,230,0.85)] transition-all duration-300"
-              >
+              <h1 className="font-display font-black text-[clamp(2rem,8.8vw,2.9rem)] leading-[0.95] tracking-tight text-[#1A1A1A]">
                 {activeMobileScene.headline.join(" ")}
               </h1>
             </div>
 
-            {/* BOTTOM: Compact Frosted Bar + Continuous Film Progress */}
+            {/* BOTTOM: Crisp lightweight card + direct-DOM progress bar */}
             <div className="space-y-3">
-              <div className="p-4 rounded-2xl bg-[#F5EFE6]/82 backdrop-blur-md border border-[#1A1A1A]/10 shadow-sm">
+              <div className="p-4 rounded-2xl bg-[#F5EFE6]/92 border border-[#1A1A1A]/10 shadow-sm">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <h2 className="text-[19px] font-display font-bold text-[#1A1A1A] leading-tight">
+                  <h2 className="text-[18px] font-display font-bold text-[#1A1A1A] leading-tight">
                     {activeMobileScene.title}
                   </h2>
                   <div className="flex items-center gap-1">
@@ -644,7 +590,7 @@ export default function HeroSequence() {
                       <button
                         key={sc.id}
                         onClick={() => scrollToMobileScene(sIdx)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-all ${
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono transition-colors ${
                           mobileSceneIdx === sIdx
                             ? "bg-[#1A1A1A] text-[#F5EFE6] font-bold"
                             : "bg-[#1A1A1A]/10 text-[#5C554E]"
@@ -678,16 +624,16 @@ export default function HeroSequence() {
                 </div>
               </div>
 
-              {/* Continuous unified progress bar */}
               <div className="flex items-center justify-between text-[10px] font-mono text-[#3D2B1F]">
                 <div className="flex items-center gap-2.5">
-                  <span className="font-semibold">
-                    {Math.round(mobileFilmProgUI * 100)}%
+                  <span ref={mobilePctRef} className="font-semibold w-8">
+                    0%
                   </span>
                   <div className="w-28 h-[2.5px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
                     <div
+                      ref={mobileBarRef}
                       className="h-full bg-[#1A1A1A]"
-                      style={{ width: `${Math.round(mobileFilmProgUI * 100)}%` }}
+                      style={{ width: "0%" }}
                     />
                   </div>
                   <span className="text-[#5C554E]">Scroll</span>
@@ -695,10 +641,10 @@ export default function HeroSequence() {
 
                 <button
                   onClick={() => scrollToSection(3)}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F5EFE6]/85 border border-[#1A1A1A]/10 text-[#1A1A1A]"
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F5EFE6]/90 border border-[#1A1A1A]/10 text-[#1A1A1A]"
                 >
                   <span>Store Tour</span>
-                  <ArrowDown className="w-3 h-3 animate-bounce" />
+                  <ArrowDown className="w-3 h-3" />
                 </button>
               </div>
             </div>
@@ -741,7 +687,6 @@ export default function HeroSequence() {
                       scene.layout === "latte" ? "items-end pb-8" : ""
                     }`}
                   >
-                    {/* LEFT COLUMN */}
                     <div
                       style={{
                         transform: `translate3d(0, ${Math.round((0.5 - prog) * -28)}px, 0)`,
@@ -780,7 +725,6 @@ export default function HeroSequence() {
 
                     <div className="col-span-3" />
 
-                    {/* RIGHT COLUMN */}
                     <div
                       style={{
                         transform: `translate3d(0, ${Math.round((0.5 - prog) * 24)}px, 0)`,
@@ -856,11 +800,11 @@ export default function HeroSequence() {
       </div>
 
       {/* ═══════════════════════════════════════════════════════════════════════
-          STORE WALKTHROUGH 5-PHOTO HORIZONTAL SLIDES (Desktop + Mobile responsive)
+          STORE WALKTHROUGH 5-PHOTO HORIZONTAL SLIDES
       ═══════════════════════════════════════════════════════════════════════ */}
       <div
         ref={walkthroughTrackRef}
-        className="relative h-[360vh] lg:h-[460vh] w-full bg-[#F0EBE3]"
+        className="relative h-[300vh] lg:h-[460vh] w-full bg-[#F0EBE3]"
       >
         <section className="sticky top-0 h-[100dvh] w-full overflow-hidden flex flex-col justify-between pt-16 sm:pt-20 lg:pt-24 pb-4 sm:pb-6 lg:pb-8">
           <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-14 flex flex-col md:flex-row md:items-end justify-between gap-2 sm:gap-4">
@@ -912,10 +856,8 @@ export default function HeroSequence() {
                   <article
                     key={slide.step}
                     onClick={() => scrollToSlide(sIdx)}
-                    className={`cursor-pointer w-[84vw] sm:w-[64vw] lg:w-[46vw] shrink-0 transition-all duration-500 ${
-                      isFocused
-                        ? "opacity-100 scale-100"
-                        : "opacity-80 scale-[0.97]"
+                    className={`cursor-pointer w-[84vw] sm:w-[64vw] lg:w-[46vw] shrink-0 transition-opacity duration-300 ${
+                      isFocused ? "opacity-100" : "opacity-80"
                     }`}
                   >
                     <div className="relative rounded-3xl lg:rounded-[2rem] overflow-hidden bg-[#1A1A1A] border border-[#1A1A1A]/10 shadow-xl shadow-[#3D2B1F]/15 h-[48dvh] lg:h-[52vh] min-h-[260px] max-h-[520px] w-full">
@@ -926,7 +868,7 @@ export default function HeroSequence() {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent pointer-events-none" />
 
-                      <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 px-3 py-1 rounded-full bg-[#F5EFE6]/90 backdrop-blur-md text-[10px] font-mono uppercase tracking-widest text-[#1A1A1A] font-semibold">
+                      <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 px-3 py-1 rounded-full bg-[#F5EFE6]/90 text-[10px] font-mono uppercase tracking-widest text-[#1A1A1A] font-semibold">
                         {slide.step} / 0{STORE_SLIDES.length} · {slide.label}
                       </div>
 
@@ -991,8 +933,9 @@ export default function HeroSequence() {
               </span>
               <div className="flex-1 sm:w-44 h-[2px] bg-[#1A1A1A]/15 rounded-full overflow-hidden">
                 <div
+                  ref={walkBarRef}
                   className="h-full bg-[#1A1A1A]"
-                  style={{ width: `${Math.round(walkProgressUI * 100)}%` }}
+                  style={{ width: "0%" }}
                 />
               </div>
             </div>
@@ -1024,7 +967,7 @@ export default function HeroSequence() {
         </section>
       </div>
 
-      {/* Desktop Right-Edge Chapter Dots (laptop/desktop only) */}
+      {/* Desktop Right-Edge Chapter Dots */}
       <div className="hidden lg:flex fixed right-6 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-3">
         {[
           { step: "1", label: "Beans" },
