@@ -14,7 +14,6 @@ export default function Navbar() {
     { name: "Menu", href: "/menu" },
     { name: "Reserve", href: "/reserve" },
     { name: "Gallery", href: "/gallery" },
-    { name: "Admin", href: "/admin" },
   ];
 
   return (
